@@ -133,6 +133,7 @@ fun DesignScreen(layout: WidgetLayout, initialSize: PreviewSize, onBack: () -> U
         }
     }
     var profilePanel by rememberSaveable { mutableStateOf("Content") }
+    var editorTab by rememberSaveable(layout) { mutableStateOf("Style") }
     var previewSize by rememberSaveable(layout, initialSize) { mutableStateOf(initialSize) }
     val widgetKind = WidgetKind.forLayout(layout, previewSize == PreviewSize.PORTRAIT)
     fun isPlaced() = android.appwidget.AppWidgetManager.getInstance(context)
@@ -226,6 +227,17 @@ fun DesignScreen(layout: WidgetLayout, initialSize: PreviewSize, onBack: () -> U
         item {
             AddWidgetCard(hasWidget, onAdd = ::addWidget, onHelp = { showHelp = true })
         }
+        val isContributionGraph = design.layout in listOf(WidgetLayout.CLASSIC, WidgetLayout.GRAPH, WidgetLayout.NUMBERS)
+        if (isContributionGraph) {
+            item {
+                SegmentedChoice(
+                    options = listOf("Style", "Graph", "Display"),
+                    selected = editorTab,
+                    label = { it },
+                    onSelect = { editorTab = it },
+                )
+            }
+        }
         if (design.layout == WidgetLayout.PROFILE) {
             item { SegmentedChoice(listOf("Content", "Appearance"), profilePanel, { it }, { profilePanel = it }) }
             if (profilePanel == "Content") item { ProfileCardOptions(design, ::update) }
@@ -237,7 +249,7 @@ fun DesignScreen(layout: WidgetLayout, initialSize: PreviewSize, onBack: () -> U
                         { color -> update { it.copy(reviewColor = color) } })
                 }
             }
-        } else if (design.layout != WidgetLayout.PROFILE || profilePanel == "Appearance") {
+        } else if ((!isContributionGraph || editorTab == "Style") && (design.layout != WidgetLayout.PROFILE || profilePanel == "Appearance")) {
             item {
                 if (layout == WidgetLayout.STREAK) {
                     SectionCard(title = "Aurora color", subtitle = "Used when you contribute today.") {
@@ -291,7 +303,7 @@ fun DesignScreen(layout: WidgetLayout, initialSize: PreviewSize, onBack: () -> U
                 }
             }
         }
-        if (design.layout in listOf(WidgetLayout.CLASSIC, WidgetLayout.GRAPH, WidgetLayout.NUMBERS)) item {
+        if (isContributionGraph && editorTab == "Graph") item {
             SectionCard(title = "Graph") {
                 Field(
                     "How much to show",
@@ -334,7 +346,7 @@ fun DesignScreen(layout: WidgetLayout, initialSize: PreviewSize, onBack: () -> U
                     "Colors and fonts are shared. Each widget keeps its own type. All widgets use your connected GitHub profile.",
                     style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary,
                 )
-                else -> ShowOnWidget(design, ::update)
+                !isContributionGraph || editorTab == "Display" -> ShowOnWidget(design, ::update)
             }
         }
         item {
@@ -527,11 +539,10 @@ internal fun WidgetCatalog(onOpen: (WidgetLayout, PreviewSize) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Widgets", style = MaterialTheme.typography.headlineMedium, color = AppTheme.colors.textPrimary)
-                Text("Choose a widget to preview and customize.", style = MaterialTheme.typography.bodyMedium,
-                    color = AppTheme.colors.textSecondary)
-            }
+            com.example.githubwidget.ui.components.ScreenHeader(
+                title = "Modules",
+                subtitle = if (username.isNotBlank()) "@$username · Choose a widget to customize" else "Choose a widget to preview and customize",
+            )
         }
         for ((title, widgets) in sections) {
             item(key = title, span = { GridItemSpan(maxLineSpan) }) {

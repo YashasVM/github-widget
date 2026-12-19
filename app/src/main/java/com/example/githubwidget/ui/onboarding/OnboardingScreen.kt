@@ -1,26 +1,35 @@
 package com.example.githubwidget.ui.onboarding
 
-import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,23 +49,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,7 +72,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,13 +79,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -88,375 +96,242 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.githubwidget.R
+import androidx.compose.ui.unit.sp
 import com.example.githubwidget.data.Lookup
 import com.example.githubwidget.data.Repository
-import com.example.githubwidget.data.SampleData
-import com.example.githubwidget.data.ReviewInboxState
-import com.example.githubwidget.data.ReviewRequest
-import com.example.githubwidget.data.ReviewResults
-import com.example.githubwidget.design.NumberFont
-import com.example.githubwidget.design.WidgetDesign
-import com.example.githubwidget.design.WidgetLayout
-import com.example.githubwidget.widget.WidgetRenderer
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import com.example.githubwidget.ui.components.AddWidgetHelpSheet
-import com.example.githubwidget.ui.components.AppIcons
 import com.example.githubwidget.ui.components.Avatar
-import com.example.githubwidget.ui.components.PrimaryButton
-import com.example.githubwidget.ui.components.SecondaryButton
-import com.example.githubwidget.ui.components.WallpaperBackdrop
+import com.example.githubwidget.ui.components.Hairline
+import com.example.githubwidget.ui.components.StatusLed
 import com.example.githubwidget.ui.components.WidgetPinning
 import com.example.githubwidget.ui.components.WidgetPreview
-import com.example.githubwidget.ui.theme.AppTheme
+import com.example.githubwidget.ui.components.cornerTicks
 import com.example.githubwidget.ui.theme.GhTheme
-import com.example.githubwidget.ui.theme.numberFontFamily
 import com.example.githubwidget.widget.WidgetUpdater
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-private enum class Step { WELCOME, USERNAME, CONFIRM }
+private enum class Step { CONNECT, CONFIRM }
+
+// V2 Machined Hardware tokens
+private object Machined {
+    val Canvas = Color(0xFF0A0A0C)
+    val FrameTop = Color(0xFF141418)
+    val FrameBottom = Color(0xFF0E0E11)
+    val InputFill = Color(0xFF111114)
+    val Border = Color(0xFF242429)
+    val Tick = Color(0xFF52525B)
+    val Foreground = Color(0xFFFAFAFA)
+    val Muted = Color(0xFF71717A)
+    val Subtle = Color(0xFF52525B)
+    val Signal = Color(0xFF39D353)
+    val SignalBorder = Color(0xFF4AE164)
+    val OnSignal = Color(0xFF051208)
+    val Danger = Color(0xFFF85149)
+    val FrameShape = RoundedCornerShape(4.dp)
+    val ControlShape = RoundedCornerShape(3.dp)
+    val EaseOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    val MatrixColors = listOf(
+        Color(0xFF161B22),
+        Color(0xFF0E4429),
+        Color(0xFF006D32),
+        Color(0xFF26A641),
+        Color(0xFF39D353),
+    )
+}
 
 /**
- * First-run flow: welcome → "what's your username?" → "is this you?" + add widget.
- * When [changingAccount] is true the welcome step is skipped and the user can cancel.
+ * First-run flow (V2 Machined Hardware):
+ *   connect (instant username entry with live widget hero) → confirm profile & pin widget.
  */
 @Composable
 fun OnboardingScreen(changingAccount: Boolean, onDone: () -> Unit, onCancel: () -> Unit) {
-    val steps = remember(changingAccount) {
-        if (changingAccount) listOf(Step.USERNAME, Step.CONFIRM) else Step.entries.toList()
-    }
-    var step by rememberSaveable { mutableStateOf(steps.first()) }
+    var step by rememberSaveable { mutableStateOf(Step.CONNECT) }
     var name by rememberSaveable { mutableStateOf("") }
     var lookup by remember { mutableStateOf<Lookup?>(null) }
 
-    // The lookup holds a bitmap and isn't saved; if it's gone (process death), ask again.
     LaunchedEffect(step, lookup) {
-        if (step == Step.CONFIRM && lookup == null) step = Step.USERNAME
+        if (step == Step.CONFIRM && lookup == null) step = Step.CONNECT
     }
 
-    val index = steps.indexOf(step).coerceAtLeast(0)
-    val canGoBack = index > 0 || changingAccount
+    val canGoBack = step == Step.CONFIRM || changingAccount
     val goBack: () -> Unit = {
-        if (index > 0) step = steps[index - 1] else onCancel()
+        if (step == Step.CONFIRM) step = Step.CONNECT else onCancel()
     }
     BackHandler(enabled = canGoBack, onBack = goBack)
 
-    // Insets are applied once around the flow, including the keyboard.
-    GhTheme {
-        Column(
+    GhTheme(dark = true) {
+        Box(
             Modifier
                 .fillMaxSize()
-                .background(AppTheme.colors.canvas)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0xFF101114),
+                        0.45f to Machined.Canvas,
+                        1f to Machined.Canvas,
+                    ),
+                ),
         ) {
-            TopBar(
-                count = steps.size,
-                index = index,
-                showBack = canGoBack,
-                backIsClose = index == 0,
-                onBack = goBack,
-            )
-            AnimatedContent(
-                targetState = step,
-                modifier = Modifier.weight(1f),
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    val dir = if (forward) 1 else -1
-                    (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { dir * it / 4 } + fadeIn(tween(260, 60)))
-                        .togetherWith(slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { -dir * it / 4 } + fadeOut(tween(180)))
-                },
-                label = "onboardingStep",
-            ) { s ->
-                when (s) {
-                    Step.WELCOME -> WelcomeStep(onNext = { step = Step.USERNAME })
-                    Step.USERNAME -> UsernameStep(
-                        name = name,
-                        onNameChange = { name = it },
-                        onFound = {
-                            lookup = it
-                            step = Step.CONFIRM
-                        },
-                    )
-                    Step.CONFIRM -> lookup?.let {
-                        ConfirmStep(
-                            lookup = it,
-                            changingAccount = changingAccount,
-                            onNotMe = { step = Step.USERNAME },
-                            onDone = onDone,
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                AnimatedVisibility(
+                    visible = canGoBack,
+                    enter = fadeIn(tween(180)) + expandVertically(tween(220, easing = Machined.EaseOutExpo)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = goBack, modifier = Modifier.size(44.dp)) {
+                            Icon(
+                                if (step == Step.CONNECT) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = if (step == Step.CONNECT) "Cancel" else "Back",
+                                tint = Machined.Foreground,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = step,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        val dir = if (forward) 1 else -1
+                        (
+                            slideInHorizontally(tween(340, easing = Machined.EaseOutExpo)) { dir * it / 4 } +
+                                fadeIn(tween(260, 40)) +
+                                scaleIn(tween(340, easing = Machined.EaseOutExpo), initialScale = 0.97f)
+                            ).togetherWith(
+                            slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -dir * it / 5 } +
+                                fadeOut(tween(180)),
                         )
-                    } ?: Box(Modifier.fillMaxSize())
+                    },
+                    label = "onboardingStep",
+                ) { current ->
+                    when (current) {
+                        Step.CONNECT -> ConnectStep(
+                            name = name,
+                            changingAccount = changingAccount,
+                            onNameChange = { name = it },
+                            onFound = {
+                                lookup = it
+                                step = Step.CONFIRM
+                            },
+                        )
+                        Step.CONFIRM -> lookup?.let {
+                            ConfirmStep(
+                                lookup = it,
+                                changingAccount = changingAccount,
+                                onNotMe = { step = Step.CONNECT },
+                                onDone = onDone,
+                            )
+                        } ?: Box(Modifier.fillMaxSize())
+                    }
                 }
             }
         }
     }
 }
 
-// ------------------------------------------------------------------ chrome
+// ------------------------------------------------------------------ layout & motion helpers
 
 @Composable
-private fun TopBar(count: Int, index: Int, showBack: Boolean, backIsClose: Boolean, onBack: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp)) {
-        if (showBack) {
-            IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
-                Icon(
-                    if (backIsClose) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = if (backIsClose) "Cancel" else "Back",
-                    tint = AppTheme.colors.textPrimary,
-                )
-            }
-        }
-        if (count > 1) {
-            Column(
-                Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Text(
-                    "Step ${index + 1} of $count",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppTheme.colors.textSecondary,
-                )
-                StepDots(count, index)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StepDots(count: Int, index: Int, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(count) { i ->
-            val active = i == index
-            val w by animateDpAsState(if (active) 22.dp else 7.dp, tween(280), label = "dotWidth")
-            val c by animateColorAsState(
-                when {
-                    active -> MaterialTheme.colorScheme.primary
-                    i < index -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else -> AppTheme.colors.hairline
-                },
-                label = "dotColor",
-            )
-            Box(Modifier.height(7.dp).width(w).clip(CircleShape).background(c))
-        }
-    }
-}
-
-/** Keep actions visible on phones; let the whole page scroll when space is tight. */
-@Composable
-private fun StepPage(
+private fun MachinedPage(
     content: @Composable ColumnScope.() -> Unit,
     actions: @Composable ColumnScope.() -> Unit,
-    centered: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        // Keep one composition tree as the IME changes the viewport. Swapping
-        // scrolling layouts here disposes the text field and drops its focus.
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth()
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
             content()
             Spacer(Modifier.weight(1f).heightIn(min = 24.dp))
             Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = actions,
             )
         }
     }
 }
 
-// ------------------------------------------------------------------ step 1: welcome
-
-private enum class WelcomeWidget(
-    val layout: WidgetLayout,
-    val art: Int,
-    val label: String = layout.label,
-    val example: Int? = null,
+@Composable
+private fun StaggeredItem(
+    delayMs: Int,
+    modifier: Modifier = Modifier,
+    initialScale: Float = 1f,
+    content: @Composable () -> Unit,
 ) {
-    CONTRIBUTIONS(WidgetLayout.CLASSIC, R.drawable.onboarding_contribution_tiles, "Contributions"),
-    STREAK_ACTIVE(WidgetLayout.STREAK, R.drawable.onboarding_streak, "Streak · Active today", R.drawable.onboarding_aurora_active),
-    STREAK_PENDING(WidgetLayout.STREAK, R.drawable.onboarding_streak, "Streak · Pending", R.drawable.onboarding_aurora_pending),
-    STREAK_BROKEN(WidgetLayout.STREAK, R.drawable.onboarding_streak, "Streak · Broken", R.drawable.onboarding_aurora_broken),
-    GOAL(WidgetLayout.WEEKLY_GOAL, R.drawable.onboarding_goal),
-    PROFILE(WidgetLayout.PROFILE, R.drawable.onboarding_profile),
-    INBOX(WidgetLayout.PR_INBOX, R.drawable.onboarding_inbox),
-    GRAPH(WidgetLayout.GRAPH, R.drawable.onboarding_contribution_tiles),
-    NUMBERS(WidgetLayout.NUMBERS, R.drawable.onboarding_contribution_tiles);
-
-    fun next() = entries[(ordinal + 1) % entries.size]
-}
-
-@Composable
-private fun WelcomeStep(onNext: () -> Unit) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var widget by rememberSaveable { mutableStateOf(WelcomeWidget.CONTRIBUTIONS) }
-    var elapsedMs by rememberSaveable { mutableStateOf(0L) }
-    val previews by produceState<Map<WelcomeWidget, ImageBitmap>>(emptyMap(), context) {
-        val inbox = ReviewInboxState("octocat", ReviewResults(1, listOf(
-            ReviewRequest("Improve search ordering", "octocat/hello-world", "42",
-                "https://github.com/octocat/hello-world/pull/42", "Show exact matches before partial results."),
-        ), 0L))
-        withContext(Dispatchers.Default) {
-            for (slide in WelcomeWidget.entries) {
-                val preview = slide.example?.let { BitmapFactory.decodeResource(context.resources, it) }
-                    ?: WidgetRenderer.render(context, WidgetDesign(layout = slide.layout, opacity = 58),
-                        SampleData.userData, null, 340f, 170f, dark = true, maxPixels = 120_000,
-                        inbox = inbox.takeIf { slide == WelcomeWidget.INBOX })
-                val image = preview.asImageBitmap()
-                withContext(Dispatchers.Main) { value = value + (slide to image) }
-            }
-        }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        progress.animateTo(1f, tween(460, easing = Machined.EaseOutExpo))
     }
-    val ready = previews.size == WelcomeWidget.entries.size
-    val showcaseDuration = 7_000L
-    val unlocked = elapsedMs >= showcaseDuration
-    val secondsLeft = (showcaseDuration - elapsedMs + 999) / 1_000
-    LaunchedEffect(lifecycle, ready) {
-        if (!ready || unlocked) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val start = SystemClock.elapsedRealtime() - elapsedMs
-            try {
-                while (elapsedMs < showcaseDuration) {
-                    val count = WelcomeWidget.entries.size
-                    val index = (elapsedMs * count / showcaseDuration).toInt()
-                    widget = WelcomeWidget.entries[index]
-                    val nextSlide = ((index + 1) * showcaseDuration + count - 1) / count
-                    val nextSecond = (elapsedMs / 1_000 + 1) * 1_000
-                    val nextUpdate = minOf(nextSlide, nextSecond, showcaseDuration)
-                    delay((start + nextUpdate - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
-                    elapsedMs = (SystemClock.elapsedRealtime() - start).coerceAtMost(showcaseDuration)
-                }
-            } finally {
-                elapsedMs = (SystemClock.elapsedRealtime() - start).coerceAtMost(showcaseDuration)
-            }
-        }
-    }
-    val fade = tween<Float>(260, easing = LinearOutSlowInEasing)
-    // The wallpaper is intentionally dark in either system theme.
-    val foreground = Color(0xFFF3F8F5)
-    val secondary = Color(0xFFC5D0CA)
-    Box(Modifier.fillMaxSize().background(Color(0xFF080E0D))) {
-        Crossfade(widget.art, modifier = Modifier.matchParentSize(), animationSpec = fade, label = "widget artwork") { art ->
-            Image(
-                painter = painterResource(art),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color(0xE5080E0D),
-            .48f to Color(0x35080E0D),
-            1f to Color(0xF0080E0D),
-        )))
-        StepPage(
-            content = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(AppIcons.Octocat, null, Modifier.size(20.dp), tint = foreground)
-                    Text("GH Widgets", style = MaterialTheme.typography.titleMedium, color = foreground)
-                }
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    "Your GitHub. At a glance.",
-                    style = MaterialTheme.typography.displaySmall,
-                    fontFamily = numberFontFamily(context, NumberFont.SPACE_GROTESK),
-                    color = foreground,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "See your contributions without opening GitHub.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = secondary,
-                )
-                Spacer(Modifier.height(20.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0x40101A18),
-                    border = BorderStroke(1.dp, Color(0x438EB6A6)),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Crossfade(widget, animationSpec = fade, label = "widget example") { slide ->
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    val width = minOf(maxWidth, 340.dp)
-                                    Box(Modifier.width(width).height(width / 2), contentAlignment = Alignment.Center) {
-                                        previews[slide]?.let { bitmap ->
-                                            Image(bitmap, "Example ${slide.label} widget", Modifier.fillMaxSize())
-                                        }
-                                    }
-                                }
-                                Text("${slide.label} · Example", style = MaterialTheme.typography.bodySmall, color = secondary)
-                            }
-                        }
-                    }
-                }
-                TextButton(onClick = { widget = widget.next() }, enabled = unlocked) {
-                    Text("Next widget")
-                }
-            },
-            actions = {
-                Button(
-                    onClick = onNext,
-                    enabled = unlocked,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFACDFB7),
-                        contentColor = Color(0xFF132119),
-                        disabledContainerColor = Color(0xFF303632),
-                        disabledContentColor = Color(0xFFC5D0CA),
-                    ),
-                ) { Text(if (unlocked) "Get started" else "Get started · ${secondsLeft}s") }
-                Spacer(Modifier.height(8.dp))
-                Text("Just your GitHub username", style = MaterialTheme.typography.bodySmall,
-                    color = secondary, textAlign = TextAlign.Center)
-            },
-        )
+    val offsetPx = with(LocalDensity.current) { 14.dp.toPx() }
+    val p = progress.value
+    val scale = initialScale + (1f - initialScale) * p
+    Box(
+        modifier.graphicsLayer {
+            alpha = p
+            translationY = (1f - p) * offsetPx
+            scaleX = scale
+            scaleY = scale
+        },
+    ) {
+        content()
     }
 }
 
-// ------------------------------------------------------------------ step 2: username
+// ------------------------------------------------------------------ step 1: connect
 
 @Composable
-private fun UsernameStep(name: String, onNameChange: (String) -> Unit, onFound: (Lookup) -> Unit) {
+private fun ConnectStep(
+    name: String,
+    changingAccount: Boolean,
+    onNameChange: (String) -> Unit,
+    onFound: (Lookup) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        // Wait for the slide-in to settle so the keyboard doesn't fight the animation.
-        kotlinx.coroutines.delay(250)
-        runCatching { focus.requestFocus() }
-    }
+    var focused by remember { mutableStateOf(false) }
 
     val submit: () -> Unit = submit@{
         if (loading) return@submit
         if (name.isBlank()) {
-            error = "Type your GitHub username to continue."
+            error = "Enter a GitHub username or profile link."
             return@submit
         }
         error = null
@@ -470,117 +345,383 @@ private fun UsernameStep(name: String, onNameChange: (String) -> Unit, onFound: 
                     focusManager.clearFocus()
                     onFound(it)
                 }
-                .onFailure { error = it.message ?: "Something went wrong. Please try again." }
+                .onFailure { error = it.message ?: "Couldn't find that profile. Try again." }
         }
     }
 
-    StepPage(
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            error != null -> Machined.Danger
+            focused -> Machined.Signal
+            else -> Machined.Border
+        },
+        animationSpec = tween(180),
+        label = "inputBorder",
+    )
+
+    val liveHandle = remember(name) {
+        val cleaned = name.trim().removePrefix("@").substringAfterLast("/").trim()
+        if (cleaned.isEmpty()) "username" else cleaned
+    }
+
+    MachinedPage(
         content = {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Find your GitHub profile",
-                style = MaterialTheme.typography.headlineMedium,
-                color = AppTheme.colors.textPrimary,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "Enter a username or paste your GitHub profile link. We only need your public profile.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = AppTheme.colors.textSecondary,
-            )
-            Spacer(Modifier.height(12.dp))
-            ProfileLinkExample()
-            Spacer(Modifier.height(28.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = {
-                    onNameChange(it.replace("\n", ""))
-                    error = null
-                },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                singleLine = true,
-                enabled = !loading,
-                isError = error != null,
-                textStyle = MaterialTheme.typography.titleLarge.copy(color = AppTheme.colors.textPrimary),
-                label = { Text("GitHub username") },
-                placeholder = {
-                    Text("username", style = MaterialTheme.typography.titleLarge, color = AppTheme.colors.textSecondary)
-                },
-                prefix = {
-                    Text("@", style = MaterialTheme.typography.titleLarge, color = AppTheme.colors.textSecondary)
-                },
-                shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Go,
-                ),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = AppTheme.colors.card,
-                    unfocusedContainerColor = AppTheme.colors.card,
-                    disabledContainerColor = AppTheme.colors.card,
-                    errorContainerColor = AppTheme.colors.card,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = AppTheme.colors.hairline,
-                    disabledBorderColor = AppTheme.colors.hairline,
-                    errorBorderColor = AppTheme.colors.danger,
-                    disabledTextColor = AppTheme.colors.textSecondary,
-                    cursorColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-            AnimatedVisibility(error != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                Row(Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.Top) {
-                    Icon(
-                        Icons.Rounded.Info, null,
-                        Modifier.padding(top = 1.dp).size(18.dp),
-                        tint = AppTheme.colors.danger,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        error.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AppTheme.colors.danger,
+            // Top machined header bar
+            StaggeredItem(delayMs = 0) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (changingAccount) "GH // SWITCH" else "GH // 01",
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.4.sp,
+                                color = Machined.Foreground,
+                            ),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            StatusLed(color = if (loading) Color(0xFF7EE787) else Machined.Signal)
+                            Text(
+                                text = if (loading) "SCANNING" else "READY",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 1.1.sp,
+                                    color = Machined.Signal,
+                                ),
+                            )
+                        }
+                    }
+                    Hairline()
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // Machined live widget preview module with corner ticks & 3-column telemetry
+            StaggeredItem(delayMs = 70, initialScale = 0.98f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(Machined.FrameShape)
+                        .background(Brush.verticalGradient(listOf(Machined.FrameTop, Machined.FrameBottom)))
+                        .border(1.dp, Machined.Border, Machined.FrameShape)
+                        .cornerTicks(Machined.Tick)
+                        .padding(14.dp),
+                ) {
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "WIDGET PREVIEW",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.0.sp,
+                                    color = Machined.Muted,
+                                ),
+                            )
+                            Text(
+                                text = "@$liveHandle",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Machined.Foreground,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        MachinedMatrixCanvas(
+                            scanning = loading,
+                            activeBoost = if (focused || name.isNotBlank()) 1f else 0f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(102.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Hairline()
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            TelemetryReadout("YEAR", "1,182", Machined.Foreground, Modifier.weight(1f))
+                            TelemetryReadout("STREAK", "14D", Machined.Signal, Modifier.weight(1f))
+                            TelemetryReadout("SYNC", "LOCAL", Machined.Muted, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            StaggeredItem(delayMs = 150) {
+                Text(
+                    text = if (changingAccount) "Switch your\nGitHub profile." else "Commit graph,\nalways on glass.",
+                    style = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 30.sp,
+                        lineHeight = 33.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.9).sp,
+                        color = Machined.Foreground,
+                    ),
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            StaggeredItem(delayMs = 210) {
+                Text(
+                    text = "Public GitHub profile only. No OAuth, no cloud servers.",
+                    style = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = Machined.Muted,
+                    ),
+                )
+            }
+        },
+        actions = {
+            StaggeredItem(delayMs = 260) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(Machined.ControlShape)
+                            .background(Machined.InputFill)
+                            .border(1.dp, borderColor, Machined.ControlShape)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "USER:",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.8.sp,
+                                    color = if (focused) Machined.Signal else Machined.Subtle,
+                                ),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (name.isEmpty()) {
+                                    Text(
+                                        text = "username",
+                                        style = TextStyle(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 14.sp,
+                                            color = Machined.Subtle,
+                                        ),
+                                    )
+                                }
+                                BasicTextField(
+                                    value = name,
+                                    onValueChange = {
+                                        onNameChange(it.replace("\n", ""))
+                                        error = null
+                                    },
+                                    enabled = !loading,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 14.sp,
+                                        color = Machined.Foreground,
+                                    ),
+                                    cursorBrush = SolidColor(Machined.Signal),
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = KeyboardCapitalization.None,
+                                        autoCorrectEnabled = false,
+                                        keyboardType = KeyboardType.Uri,
+                                        imeAction = ImeAction.Go,
+                                    ),
+                                    keyboardActions = KeyboardActions(onGo = { submit() }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focus)
+                                        .onFocusChanged { focused = it.isFocused },
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = error != null,
+                        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+                    ) {
+                        Text(
+                            text = error.orEmpty(),
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                                color = Machined.Danger,
+                            ),
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+
+                    MachinedSignalButton(
+                        text = if (loading) "SCANNING PROFILE…" else "INITIALIZE WIDGET →",
+                        onClick = submit,
+                        enabled = name.isNotBlank(),
+                        loading = loading,
+                        modifier = Modifier.semantics {
+                            contentDescription = if (loading) "Scanning GitHub profile" else "Initialize widget"
+                        },
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "No password or access token required.",
-                style = MaterialTheme.typography.bodySmall,
-                color = AppTheme.colors.textSecondary,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-        },
-        actions = {
-            PrimaryButton(
-                if (loading) "Finding profile…" else "Find my profile",
-                submit,
-                modifier = Modifier.semantics { contentDescription = if (loading) "Finding GitHub profile" else "Find my profile" },
-                loading = loading,
-                enabled = name.isNotBlank(),
-            )
         },
     )
 }
 
-/** A profile-link example that remains readable at large font sizes. */
 @Composable
-private fun ProfileLinkExample() {
-    Text(
-        "For example: github.com/username",
-        style = MaterialTheme.typography.bodyMedium,
-        color = AppTheme.colors.textSecondary,
-    )
+private fun TelemetryReadout(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            text = label,
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.sp,
+                letterSpacing = 0.8.sp,
+                color = Machined.Subtle,
+            ),
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = value,
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor,
+            ),
+        )
+    }
 }
 
-// ------------------------------------------------------------------ step 3: confirm
+/**
+ * Living contribution matrix inside the machined preview card:
+ *  - Sweeps in column-by-column on mount
+ *  - Calm 4.4s diagonal luminance wave while idle
+ *  - Crisp green radar scan sweep while [scanning] is true
+ */
+@Composable
+private fun MachinedMatrixCanvas(
+    scanning: Boolean,
+    activeBoost: Float,
+    modifier: Modifier = Modifier,
+) {
+    val cols = 16
+    val rows = 7
+    val levels = remember {
+        IntArray(cols * rows) { i ->
+            val idx = i + 11
+            val wave = sin(idx * 0.27) + cos(idx * 0.13)
+            val hash = (idx * 37 + 19) % 11
+            if (hash > 2) ((wave + 2.2) * 0.95 + (hash % 3) * 0.5).toInt().coerceIn(0, 4) else 0
+        }
+    }
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        reveal.animateTo(1f, tween(650, easing = Machined.EaseOutExpo))
+    }
+
+    val infinite = rememberInfiniteTransition(label = "machinedMatrix")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(4400, easing = LinearEasing), RepeatMode.Restart),
+        label = "wavePhase",
+    )
+    val scanPos by infinite.animateFloat(
+        initialValue = -0.25f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "scanPos",
+    )
+    val boost by animateFloatAsState(targetValue = activeBoost, animationSpec = tween(250), label = "boost")
+
+    Canvas(modifier) {
+        val gap = 3.5.dp.toPx()
+        val cellW = (size.width - gap * (cols - 1)) / cols
+        val cellH = (size.height - gap * (rows - 1)) / rows
+        val cell = minOf(cellW, cellH).coerceAtLeast(1f)
+        val totalW = cell * cols + gap * (cols - 1)
+        val totalH = cell * rows + gap * (rows - 1)
+        val offsetX = (size.width - totalW) / 2f
+        val offsetY = (size.height - totalH) / 2f
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        val rev = reveal.value
+
+        for (c in 0 until cols) {
+            val colNorm = c.toFloat() / (cols - 1).coerceAtLeast(1)
+            val colReveal = ((rev * 1.45f) - colNorm * 0.45f).coerceIn(0f, 1f)
+            if (colReveal <= 0.01f) continue
+
+            for (r in 0 until rows) {
+                val lvl = levels[c * rows + r]
+                val diagWave = 0.5f + 0.5f * sin(phase - c * 0.36f - r * 0.24f)
+                val baseAlpha = when (lvl) {
+                    0 -> 0.55f
+                    1, 2 -> 0.62f + 0.24f * diagWave
+                    else -> 0.68f + 0.32f * diagWave
+                } + boost * 0.08f
+
+                val scanGlow = if (scanning) {
+                    val dist = abs(colNorm - scanPos)
+                    (1f - dist / 0.18f).coerceIn(0f, 1f) * 0.55f
+                } else {
+                    0f
+                }
+
+                val alpha = ((baseAlpha + scanGlow) * colReveal).coerceIn(0f, 1f)
+                val color = if (scanning && scanGlow > 0.28f && lvl > 0) Color(0xFFA7F3D0) else Machined.MatrixColors[lvl]
+                val s = cell * (0.74f + 0.26f * colReveal)
+                val inset = (cell - s) / 2f
+
+                drawRoundRect(
+                    color = color.copy(alpha = alpha),
+                    topLeft = Offset(offsetX + c * (cell + gap) + inset, offsetY + r * (cell + gap) + inset),
+                    size = Size(s, s),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ step 2: confirm
 
 @Composable
-private fun ConfirmStep(lookup: Lookup, changingAccount: Boolean, onNotMe: () -> Unit, onDone: () -> Unit) {
+private fun ConfirmStep(
+    lookup: Lookup,
+    changingAccount: Boolean,
+    onNotMe: () -> Unit,
+    onDone: () -> Unit,
+) {
     val context = LocalContext.current
     val design by Repository.design.collectAsState()
     val hasWidget = remember { WidgetUpdater.hasWidgets(context) }
@@ -596,108 +737,189 @@ private fun ConfirmStep(lookup: Lookup, changingAccount: Boolean, onNotMe: () ->
         onDone()
     }
 
-    StepPage(
+    MachinedPage(
         content = {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                if (changingAccount || hasWidget) "Confirm your profile" else "Make it your home screen",
-                style = MaterialTheme.typography.headlineMedium,
-                color = AppTheme.colors.textPrimary,
-                modifier = Modifier.semantics { heading() },
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                if (changingAccount || hasWidget) "Check that this is the profile you want to follow." else "Check your profile, then add your widget.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = AppTheme.colors.textSecondary,
-            )
-            Spacer(Modifier.height(20.dp))
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = AppTheme.colors.card,
-                border = BorderStroke(1.dp, AppTheme.colors.hairline),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(lookup.avatar, displayName, 56.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
+            StaggeredItem(delayMs = 0) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            displayName,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AppTheme.colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            text = "GH // 02 · VERIFY",
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.4.sp,
+                                color = Machined.Foreground,
+                            ),
                         )
-                        if (displayName != login) {
+                        Text(
+                            text = "PROFILE LOCKED",
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                letterSpacing = 1.0.sp,
+                                color = Machined.Signal,
+                            ),
+                        )
+                    }
+                    Hairline()
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = if (changingAccount || hasWidget) "Confirm your profile." else "Ready to pin\nto home screen.",
+                        style = TextStyle(
+                            fontFamily = FontFamily.SansSerif,
+                            fontSize = 26.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.7).sp,
+                            color = Machined.Foreground,
+                        ),
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // Machined profile readout card
+            StaggeredItem(delayMs = 80, initialScale = 0.98f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(Machined.FrameShape)
+                        .background(Brush.verticalGradient(listOf(Machined.FrameTop, Machined.FrameBottom)))
+                        .border(1.dp, Machined.Border, Machined.FrameShape)
+                        .padding(14.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(lookup.avatar, displayName, 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                "@$login",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AppTheme.colors.textSecondary,
+                                text = displayName,
+                                style = TextStyle(
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Machined.Foreground,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "@$login",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = Machined.Muted,
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            if (total == 1) "1 contribution in the last year" else "$totalText contributions in the last year",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = "$totalText / YR",
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Machined.Signal,
+                            ),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            WallpaperBackdrop {
-                WidgetPreview(
-                    design = design,
-                    data = lookup.data,
-                    avatar = lookup.avatar,
-                    widthDp = 340f,
-                    heightDp = 170f,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+
+            Spacer(Modifier.height(12.dp))
+
+            // Machined live widget preview frame with corner ticks
+            StaggeredItem(delayMs = 150, initialScale = 0.97f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(Machined.FrameShape)
+                        .background(Brush.verticalGradient(listOf(Machined.FrameTop, Machined.FrameBottom)))
+                        .border(1.dp, Machined.Border, Machined.FrameShape)
+                        .cornerTicks(Machined.Tick)
+                        .padding(horizontal = 12.dp, vertical = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WidgetPreview(
+                        design = design,
+                        data = lookup.data,
+                        avatar = lookup.avatar,
+                        widthDp = 340f,
+                        heightDp = 170f,
+                        dark = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            StaggeredItem(delayMs = 200) {
+                Text(
+                    text = when {
+                        changingAccount -> "Your widget will switch to this account."
+                        hasWidget -> "Your widget will update with this graph right away."
+                        else -> "Customize signal colors, opacity, and modules anytime."
+                    },
+                    style = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp,
+                        color = Machined.Muted,
+                    ),
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                when {
-                    changingAccount -> "Your widget will switch to this account."
-                    hasWidget -> "Your widget will show this graph right away."
-                    else -> "This is how your widget will look. You can change its style later."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
         },
         actions = {
-            when {
-                changingAccount -> {
-                    PrimaryButton("Use this account", ::finish)
-                    Spacer(Modifier.height(10.dp))
-                    SecondaryButton("Not me", onNotMe, Modifier.fillMaxWidth())
-                }
-                hasWidget -> {
-                    PrimaryButton("Looks good", ::finish)
-                    Spacer(Modifier.height(4.dp))
-                    QuietButton("Not me, go back", onNotMe)
-                }
-                else -> {
-                    PrimaryButton("Add to home screen", onClick = {
-                        if (WidgetPinning.isSupported(context)) {
-                            // Save first so the new widget shows this graph immediately.
-                            Repository.signIn(lookup)
-                            WidgetPinning.request(context)
-                            onDone()
-                        } else {
-                            // Saving would close onboarding, so show the steps first.
-                            showHelp = true
+            StaggeredItem(delayMs = 240) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when {
+                        changingAccount -> {
+                            MachinedSignalButton("USE THIS ACCOUNT →", ::finish)
+                            MachinedSecondaryButton("CHOOSE ANOTHER PROFILE", onNotMe)
                         }
-                    })
-                    Spacer(Modifier.height(4.dp))
-                    QuietButton("I'll add it later", ::finish, Modifier.fillMaxWidth())
-                    QuietButton("Choose another profile", onNotMe, Modifier.fillMaxWidth())
+                        hasWidget -> {
+                            MachinedSignalButton("LAUNCH DASHBOARD →", ::finish)
+                            MachinedSecondaryButton("CHOOSE ANOTHER PROFILE", onNotMe)
+                        }
+                        else -> {
+                            MachinedSignalButton("ADD TO HOME SCREEN →", onClick = {
+                                if (WidgetPinning.isSupported(context)) {
+                                    Repository.signIn(lookup)
+                                    WidgetPinning.request(context)
+                                    onDone()
+                                } else {
+                                    showHelp = true
+                                }
+                            })
+                            MachinedSecondaryButton("I'LL ADD IT LATER", ::finish)
+                            TextButton(
+                                onClick = onNotMe,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 42.dp),
+                            ) {
+                                Text(
+                                    text = "CHOOSE ANOTHER PROFILE",
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.8.sp,
+                                        color = Machined.Muted,
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -711,9 +933,112 @@ private fun ConfirmStep(lookup: Lookup, changingAccount: Boolean, onNotMe: () ->
     }
 }
 
+// ------------------------------------------------------------------ V2 Machined buttons
+
 @Composable
-private fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp)) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = AppTheme.colors.textSecondary, textAlign = TextAlign.Center)
+private fun MachinedSignalButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !loading) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "signalPress",
+    )
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = Machined.ControlShape,
+        border = BorderStroke(1.dp, if (enabled && !loading) Machined.SignalBorder else Machined.Border),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Machined.Signal,
+            contentColor = Machined.OnSignal,
+            disabledContainerColor = Machined.Signal.copy(alpha = 0.22f),
+            disabledContentColor = Machined.OnSignal.copy(alpha = 0.65f),
+        ),
+    ) {
+        AnimatedContent(
+            targetState = loading,
+            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+            label = "signalBtnContent",
+        ) { isLoading ->
+            if (isLoading) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Machined.OnSignal,
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = text,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.9.sp,
+                        ),
+                    )
+                }
+            } else {
+                Text(
+                    text = text,
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MachinedSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "secondaryPress",
+    )
+    OutlinedButton(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = Machined.ControlShape,
+        border = BorderStroke(1.dp, Machined.Border),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Machined.InputFill,
+            contentColor = Machined.Foreground,
+        ),
+    ) {
+        Text(
+            text = text,
+            style = TextStyle(
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.8.sp,
+            ),
+        )
     }
 }

@@ -24,6 +24,10 @@ object WidgetUpdater {
 
     private const val PREFS = "gh_widget_ids"
     private const val KEY_DRAWN = "drawn"
+    // Only treat a reported size as raw pixels when it exceeds the display bound
+    // by a clear margin; launchers like One UI can report full-width widgets a
+    // few dp above displayMetrics due to rounding or grid padding.
+    private const val PIXEL_REPORT_THRESHOLD = 1.25f
     private val renderLock = Any()
     private data class RenderKey(val layout: WidgetLayout, val width: Float, val height: Float, val dark: Boolean, val pixelBudget: Int)
 
@@ -142,10 +146,14 @@ object WidgetUpdater {
         density: Float,
     ): Pair<Float, Float> {
         val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
-        val candidateW = if (w > maxW && w / safeDensity <= maxW) w / safeDensity else w
-        val candidateH = if (h > maxH && h / safeDensity <= maxH) h / safeDensity else h
-        return candidateW.coerceIn(1f, maxOf(1f, maxW)) to
-            candidateH.coerceIn(1f, maxOf(1f, maxH))
+        fun normalizeAxis(value: Float, max: Float): Float {
+            val looksLikePixels = safeDensity > 1f &&
+                value > max * PIXEL_REPORT_THRESHOLD &&
+                value / safeDensity <= max
+            val candidate = if (looksLikePixels) value / safeDensity else value
+            return candidate.coerceIn(1f, maxOf(1f, max))
+        }
+        return normalizeAxis(w, maxW) to normalizeAxis(h, maxH)
     }
 
     /** Use the expected host orientation, not the currently open activity's width. */
@@ -164,6 +172,21 @@ object WidgetUpdater {
         val maxHeight = if (landscape == true) short else long
         val (width, height) = normalizeSizeToDisplay(size.width, size.height, maxWidth, maxHeight, density)
         return SizeF(width, height)
+    }
+
+    private fun displaySizeDp(context: Context): Pair<Float, Float> {
+        val dm = context.resources.displayMetrics
+        val density = dm.density.takeIf { it.isFinite() && it > 0f } ?: 1f
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val bounds = runCatching {
+                context.getSystemService(android.view.WindowManager::class.java)
+                    ?.maximumWindowMetrics?.bounds
+            }.getOrNull()
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() / density to bounds.height() / density
+            }
+        }
+        return dm.widthPixels / density to dm.heightPixels / density
     }
 
     private fun usesDualThemeBitmaps(layout: WidgetLayout, background: Background): Boolean =
@@ -190,9 +213,10 @@ object WidgetUpdater {
             .coerceIn(1L, 1_100_000L).toInt()
         val portrait = legacySize(options, false, fallback)
         val landscape = legacySize(options, true, fallback)
+        val (displayWidthDp, displayHeightDp) = displaySizeDp(context)
         fun views(size: SizeF, landscapeMode: Boolean?): RemoteViews {
             val normalized = normalizeHostSize(
-                size, dm.widthPixels / dm.density, dm.heightPixels / dm.density, dm.density, landscapeMode,
+                size, displayWidthDp, displayHeightDp, dm.density, landscapeMode,
             )
             if (normalized != size) {
                 Log.w("GHWidget", "Corrected launcher bitmap size $size to $normalized; host key retained")

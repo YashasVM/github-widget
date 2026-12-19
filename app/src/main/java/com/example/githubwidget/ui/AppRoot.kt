@@ -9,19 +9,22 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -30,21 +33,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -53,7 +58,9 @@ import com.example.githubwidget.data.AppUpdateInfo
 import com.example.githubwidget.data.Repository
 import com.example.githubwidget.design.WidgetLayout
 import com.example.githubwidget.ui.components.AppIcons
+import com.example.githubwidget.ui.components.Hairline
 import com.example.githubwidget.ui.components.PreviewSize
+import com.example.githubwidget.ui.components.TsunamiTransitionOverlay
 import com.example.githubwidget.ui.design.DesignScreen
 import com.example.githubwidget.ui.design.WidgetCatalog
 import com.example.githubwidget.ui.onboarding.OnboardingScreen
@@ -62,15 +69,16 @@ import com.example.githubwidget.ui.stats.StatsScreen
 import com.example.githubwidget.ui.theme.AppTheme
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    WIDGET("Widget", AppIcons.Widget),
+    WIDGET("Modules", AppIcons.Widget),
     STATS("Stats", AppIcons.Stats),
     SETTINGS("Settings", Icons.Rounded.Settings),
 }
 
 /**
  * Top-level navigation:
- *  - no account yet → onboarding (welcome → username → add widget)
- *  - otherwise three tabs: Widget (design), Stats, Settings
+ *  - no account yet → V2 Machined onboarding (connect → confirm)
+ *  - completing onboarding fires the green "gh-widgets" Tsunami stinger transition
+ *  - otherwise three tabs: Modules (widgets), Stats, Settings
  */
 @Composable
 fun AppRoot(widgetOpenRequest: Int, requestedLayout: WidgetLayout?, requestedPortrait: Boolean, requestedStats: Boolean) {
@@ -80,6 +88,21 @@ fun AppRoot(widgetOpenRequest: Int, requestedLayout: WidgetLayout?, requestedPor
     var tab by rememberSaveable { mutableStateOf(if (requestedStats) Tab.STATS else Tab.WIDGET) }
     var widgetDetail by rememberSaveable { mutableStateOf<WidgetLayout?>(null) }
     var widgetPreviewSize by rememberSaveable { mutableStateOf(PreviewSize.WIDE) }
+
+    // Tsunami stinger state: fires a full green "gh-widgets" wave on onboarding completion
+    // and a crisp reveal sweep on initial cold open.
+    var tsunamiKey by remember { mutableIntStateOf(1) }
+    var tsunamiStart by remember { mutableStateOf(0.46f) }
+    var tsunamiDuration by remember { mutableIntStateOf(950) }
+    var pendingMidpoint by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun triggerTsunami(onCut: () -> Unit) {
+        pendingMidpoint = onCut
+        tsunamiStart = 0f
+        tsunamiDuration = 1450
+        tsunamiKey += 1
+    }
+
     BackHandler(tab == Tab.WIDGET && widgetDetail != null && username.isNotBlank() && !changingAccount) { widgetDetail = null }
     LaunchedEffect(widgetOpenRequest) {
         if (widgetOpenRequest > 0) {
@@ -111,26 +134,49 @@ fun AppRoot(widgetOpenRequest: Int, requestedLayout: WidgetLayout?, requestedPor
     }
 
     val showOnboarding = username.isBlank() || changingAccount
-    Crossfade(showOnboarding, label = "root") { onboarding ->
-        if (onboarding) {
-            OnboardingScreen(
-                changingAccount = changingAccount && username.isNotBlank(),
-                onDone = {
-                    changingAccount = false
-                    tab = Tab.WIDGET
-                },
-                onCancel = { changingAccount = false },
-            )
-        } else {
-            MainTabs(tab, onTab = {
-                if (it == Tab.WIDGET && tab == Tab.WIDGET) widgetDetail = null
-                tab = it
-            }, onChangeAccount = { changingAccount = true }, widgetDetail = widgetDetail,
-                widgetPreviewSize = widgetPreviewSize, onWidgetDetail = { layout, size ->
-                    widgetDetail = layout
-                    widgetPreviewSize = size
-                })
+    Box(Modifier.fillMaxSize()) {
+        Crossfade(showOnboarding, label = "root") { onboarding ->
+            if (onboarding) {
+                OnboardingScreen(
+                    changingAccount = changingAccount && username.isNotBlank(),
+                    onDone = {
+                        triggerTsunami {
+                            changingAccount = false
+                            tab = Tab.WIDGET
+                        }
+                    },
+                    onCancel = { changingAccount = false },
+                )
+            } else {
+                MainTabs(
+                    tab = tab,
+                    onTab = {
+                        if (it == Tab.WIDGET && tab == Tab.WIDGET) widgetDetail = null
+                        tab = it
+                    },
+                    onChangeAccount = { changingAccount = true },
+                    widgetDetail = widgetDetail,
+                    widgetPreviewSize = widgetPreviewSize,
+                    onWidgetDetail = { layout, size ->
+                        widgetDetail = layout
+                        widgetPreviewSize = size
+                    },
+                )
+            }
         }
+
+        TsunamiTransitionOverlay(
+            triggerKey = tsunamiKey,
+            durationMs = tsunamiDuration,
+            startProgress = tsunamiStart,
+            onMidpoint = {
+                pendingMidpoint?.invoke()
+                pendingMidpoint = null
+            },
+            onFinished = {
+                pendingMidpoint = null
+            },
+        )
     }
 
     val info = autoInfo
@@ -142,7 +188,7 @@ fun AppRoot(widgetOpenRequest: Int, requestedLayout: WidgetLayout?, requestedPor
                 AppUpdate.markPrompted(context, info.latestVersion)
             },
             containerColor = AppTheme.colors.card,
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = MaterialTheme.shapes.medium,
             title = {
                 Text(
                     "Update available",
@@ -196,7 +242,6 @@ private fun MainTabs(
     widgetPreviewSize: PreviewSize,
     onWidgetDetail: (WidgetLayout?, PreviewSize) -> Unit,
 ) {
-    // Back from Stats/Settings goes to the Widget tab before leaving the app.
     BackHandler(enabled = tab != Tab.WIDGET) { onTab(Tab.WIDGET) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -205,21 +250,33 @@ private fun MainTabs(
             containerColor = AppTheme.colors.canvas,
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(containerColor = AppTheme.colors.card, tonalElevation = 0.dp) {
-                        Tab.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = destination == tab,
-                                onClick = { onTab(destination) },
-                                icon = { Icon(destination.icon, contentDescription = null) },
-                                label = { Text(destination.label, style = MaterialTheme.typography.labelMedium) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = AppTheme.colors.textPrimary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    unselectedIconColor = AppTheme.colors.textSecondary,
-                                    unselectedTextColor = AppTheme.colors.textSecondary,
-                                ),
-                            )
+                    Column(Modifier.fillMaxWidth().background(AppTheme.colors.canvas)) {
+                        Hairline()
+                        NavigationBar(
+                            containerColor = AppTheme.colors.canvas,
+                            tonalElevation = 0.dp,
+                            modifier = Modifier.height(66.dp),
+                        ) {
+                            Tab.entries.forEach { destination ->
+                                NavigationBarItem(
+                                    selected = destination == tab,
+                                    onClick = { onTab(destination) },
+                                    icon = { Icon(destination.icon, contentDescription = null) },
+                                    label = {
+                                        Text(
+                                            destination.label.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = AppTheme.colors.textPrimary,
+                                        indicatorColor = Color.Transparent,
+                                        unselectedIconColor = AppTheme.colors.textTertiary,
+                                        unselectedTextColor = AppTheme.colors.textTertiary,
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -236,7 +293,7 @@ private fun MainTabs(
                                 selected = destination == tab,
                                 onClick = { onTab(destination) },
                                 icon = { Icon(destination.icon, contentDescription = null) },
-                                label = { Text(destination.label) },
+                                label = { Text(destination.label.uppercase(), style = MaterialTheme.typography.labelSmall) },
                             )
                         }
                     }
@@ -252,8 +309,12 @@ private fun MainTabs(
                             Tab.WIDGET -> if (widgetDetail == null) {
                                 WidgetCatalog(onOpen = onWidgetDetail)
                             } else {
-                                DesignScreen(widgetDetail, widgetPreviewSize, onBack = { onWidgetDetail(null, PreviewSize.WIDE) },
-                                    onOpenStats = { onTab(Tab.STATS) })
+                                DesignScreen(
+                                    widgetDetail,
+                                    widgetPreviewSize,
+                                    onBack = { onWidgetDetail(null, PreviewSize.WIDE) },
+                                    onOpenStats = { onTab(Tab.STATS) },
+                                )
                             }
                             Tab.STATS -> StatsScreen()
                             Tab.SETTINGS -> SettingsScreen(onChangeAccount = onChangeAccount)

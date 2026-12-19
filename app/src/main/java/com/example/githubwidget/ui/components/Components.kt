@@ -3,12 +3,22 @@ package com.example.githubwidget.ui.components
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
@@ -35,7 +45,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -47,26 +56,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.githubwidget.data.Repository
-import com.example.githubwidget.data.UserData
 import com.example.githubwidget.data.ReviewInboxState
+import com.example.githubwidget.data.UserData
 import com.example.githubwidget.design.WidgetDesign
 import com.example.githubwidget.ui.theme.AppTheme
 import com.example.githubwidget.ui.theme.GhTheme
@@ -74,9 +85,54 @@ import com.example.githubwidget.widget.WidgetRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+// ------------------------------------------------------------------ machined accents
+
+/** Draws precision corner registration ticks (6dp) onto any sharp machined container. */
+fun Modifier.cornerTicks(color: Color, tickLength: Dp = 6.dp, strokeWidth: Dp = 1.dp): Modifier =
+    drawWithContent {
+        drawContent()
+        val len = tickLength.toPx()
+        val sw = strokeWidth.toPx()
+        val w = size.width
+        val h = size.height
+        // Top-left
+        drawLine(color, Offset(0f, 0f), Offset(len, 0f), sw)
+        drawLine(color, Offset(0f, 0f), Offset(0f, len), sw)
+        // Top-right
+        drawLine(color, Offset(w - len, 0f), Offset(w, 0f), sw)
+        drawLine(color, Offset(w, 0f), Offset(w, len), sw)
+        // Bottom-left
+        drawLine(color, Offset(0f, h), Offset(len, h), sw)
+        drawLine(color, Offset(0f, h - len), Offset(0f, h), sw)
+        // Bottom-right
+        drawLine(color, Offset(w - len, h), Offset(w, h), sw)
+        drawLine(color, Offset(w, h - len), Offset(w, h), sw)
+    }
+
+/** Subtle pulsing emerald square LED for live / ready hardware indicators. */
+@Composable
+fun StatusLed(
+    modifier: Modifier = Modifier,
+    color: Color = AppTheme.colors.success,
+) {
+    val inf = rememberInfiniteTransition(label = "statusLed")
+    val alpha by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+        label = "ledAlpha",
+    )
+    Box(
+        modifier
+            .size(6.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(color.copy(alpha = alpha)),
+    )
+}
+
 // ------------------------------------------------------------------ layout
 
-/** Large page title with optional subtitle and trailing action. */
+/** Sharp machined page header with monospace subtitle and bottom rule. */
 @Composable
 fun ScreenHeader(
     title: String,
@@ -84,63 +140,69 @@ fun ScreenHeader(
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            // Peggy-style headline: lead word in primary + regular feel, rest bold navy/white.
-            val lead = title.substringBefore(' ', missingDelimiterValue = "")
-            val rest = title.substringAfter(' ', missingDelimiterValue = "")
-            if (rest.isEmpty()) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, color = AppTheme.colors.textPrimary)
-            } else {
+    Column(modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Normal,
-                            ),
-                        ) { append("$lead ") }
-                        withStyle(
-                            SpanStyle(
-                                color = AppTheme.colors.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        ) { append(rest) }
-                    },
-                    style = MaterialTheme.typography.headlineMedium,
+                    title.uppercase(),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        letterSpacing = 1.4.sp,
+                    ),
+                    color = AppTheme.colors.textPrimary,
                 )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AppTheme.colors.textSecondary,
+                    )
+                }
             }
-            if (subtitle != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textSecondary)
-            }
+            action?.invoke()
         }
-        action?.invoke()
+        Spacer(Modifier.height(12.dp))
+        Hairline()
     }
 }
 
-/** A rounded surface that groups related controls, with an optional title. */
+/** A crisp 4dp machined hardware surface with specular top highlight and optional corner ticks. */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     subtitle: String? = null,
-    contentPadding: Dp = 18.dp,
+    contentPadding: Dp = 14.dp,
+    ticks: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isDark = AppTheme.colors.isDark
+    val fillBrush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF141418), Color(0xFF0E0E11)))
+    } else {
+        Brush.verticalGradient(listOf(AppTheme.colors.card, AppTheme.colors.card))
+    }
+    val shape = RoundedCornerShape(4.dp)
+    val tickColor = if (isDark) Color(0xFF52525B) else Color(0xFF77756D)
+
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
-            SectionLabel(title, Modifier.padding(start = 4.dp, bottom = 8.dp))
+            SectionLabel(title, Modifier.padding(bottom = 8.dp))
         }
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = AppTheme.colors.card,
-            border = BorderStroke(1.dp, AppTheme.colors.hairline),
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(fillBrush)
+                .border(1.dp, AppTheme.colors.hairline, shape)
+                .then(if (ticks) Modifier.cornerTicks(tickColor) else Modifier),
         ) {
             Column(Modifier.fillMaxWidth().padding(contentPadding)) {
                 if (subtitle != null) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
                 content()
             }
@@ -148,7 +210,7 @@ fun SectionCard(
     }
 }
 
-/** Small uppercase label above a group. */
+/** Small uppercase monospace label above a group. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -163,11 +225,12 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Field(label: String, modifier: Modifier = Modifier, hint: String? = null, content: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = AppTheme.colors.textPrimary)
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = AppTheme.colors.textSecondary)
         if (hint != null) {
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
+            Spacer(Modifier.height(2.dp))
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textTertiary)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         content()
     }
 }
@@ -179,7 +242,7 @@ fun Hairline(modifier: Modifier = Modifier) {
 
 // ------------------------------------------------------------------ buttons
 
-/** The one obvious action on a screen. Full width, 56dp tall. */
+/** Sharp anodized emerald primary button (3dp corners, spring press). */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -189,26 +252,49 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled && !loading) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "primaryScale",
+    )
+    val shape = RoundedCornerShape(3.dp)
+    val isDark = AppTheme.colors.isDark
+    val borderColor = if (enabled && !loading) {
+        if (isDark) Color(0xFF4AE164) else Color(0xFF1A7F37)
+    } else {
+        AppTheme.colors.hairline
+    }
+
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = CircleShape,
+        interactionSource = interaction,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = shape,
+        border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
         ),
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
         } else {
             if (icon != null) {
-                Icon(icon, null, Modifier.size(20.dp))
+                Icon(icon, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text.uppercase(),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp),
+            )
         }
     }
 }
@@ -221,11 +307,21 @@ fun SecondaryButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "secondaryScale",
+    )
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.heightIn(min = 52.dp),
-        shape = CircleShape,
+        interactionSource = interaction,
+        modifier = modifier
+            .heightIn(min = 46.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = RoundedCornerShape(3.dp),
         border = BorderStroke(1.dp, AppTheme.colors.hairline),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = AppTheme.colors.card,
@@ -233,19 +329,16 @@ fun SecondaryButton(
         ),
     ) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp))
+            Icon(icon, null, Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }
 
 // ------------------------------------------------------------------ choices
 
-/**
- * Pill-shaped segmented control for 2–4 short options. The selected option
- * gets a raised "thumb", like iOS/Android settings.
- */
+/** Sharp machined segmented strip for 2–4 short options. */
 @Composable
 fun <T> SegmentedChoice(
     options: List<T>,
@@ -259,34 +352,40 @@ fun <T> SegmentedChoice(
         val maxColumns = ((maxWidth.value - 4f) / (80f * fontScale + 4f)).toInt().coerceAtLeast(1)
         val rowCount = ((options.size + maxColumns - 1) / maxColumns).coerceAtLeast(1)
         val columns = ((options.size + rowCount - 1) / rowCount).coerceAtLeast(1)
+        val trackShape = RoundedCornerShape(3.dp)
+        val thumbShape = RoundedCornerShape(2.dp)
         Column(
             Modifier.fillMaxWidth()
-                .clip(MaterialTheme.shapes.large)
-                .background(AppTheme.colors.raised)
-                .padding(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .clip(trackShape)
+                .background(AppTheme.colors.canvas)
+                .border(1.dp, AppTheme.colors.hairline, trackShape)
+                .padding(3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             options.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     row.forEach { option ->
                         val isSelected = option == selected
                         val background by animateColorAsState(
-                            if (isSelected) AppTheme.colors.card else Color.Transparent, label = "segmentBackground",
+                            if (isSelected) AppTheme.colors.raised else Color.Transparent, label = "segmentBackground",
                         )
                         val foreground by animateColorAsState(
                             if (isSelected) AppTheme.colors.textPrimary else AppTheme.colors.textSecondary, label = "segmentText",
                         )
                         Box(
-                            Modifier.weight(1f).heightIn(min = 48.dp)
-                                .clip(MaterialTheme.shapes.medium)
+                            Modifier.weight(1f).heightIn(min = 40.dp)
+                                .clip(thumbShape)
                                 .background(background)
+                                .then(
+                                    if (isSelected) Modifier.border(1.dp, AppTheme.colors.hairline, thumbShape) else Modifier,
+                                )
                                 .selectable(isSelected, role = Role.RadioButton) { onSelect(option) }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                label(option),
-                                style = MaterialTheme.typography.labelMedium,
+                                label(option).uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = foreground,
                                 textAlign = TextAlign.Center,
@@ -312,16 +411,16 @@ fun ToggleRow(
     Row(
         modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
+            .clip(RoundedCornerShape(3.dp))
             .heightIn(min = 48.dp)
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = if (enabled) AppTheme.colors.textPrimary else AppTheme.colors.textTertiary,
             )
             if (subtitle != null) {
@@ -335,6 +434,7 @@ fun ToggleRow(
             enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 uncheckedTrackColor = AppTheme.colors.raised,
                 uncheckedBorderColor = AppTheme.colors.hairline,
             ),
@@ -353,32 +453,31 @@ fun NavRow(
     iconTint: Color = AppTheme.colors.textSecondary,
     titleColor: Color = AppTheme.colors.textPrimary,
     trailing: (@Composable RowScope.() -> Unit)? = null,
-    /** Plain 24dp icon with no container, like the system Settings list. */
     flatIcon: Boolean = false,
 ) {
     Row(
         modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(3.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .padding(vertical = 12.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             if (flatIcon) {
-                Icon(icon, null, Modifier.size(24.dp), tint = iconTint)
+                Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
             } else {
                 Box(
-                    Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(AppTheme.colors.raised),
+                    Modifier.size(32.dp).clip(RoundedCornerShape(3.dp)).background(AppTheme.colors.raised),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
+                    Icon(icon, null, Modifier.size(18.dp), tint = iconTint)
                 }
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = titleColor)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppTheme.colors.textSecondary)
             }
@@ -389,6 +488,7 @@ fun NavRow(
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
                 tint = AppTheme.colors.textTertiary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -396,16 +496,17 @@ fun NavRow(
 
 // ------------------------------------------------------------------ identity
 
-/** Circular avatar; falls back to the first letter of [name]. */
+/** Crisp 4dp square machined avatar; falls back to the first letter of [name]. */
 @Composable
 fun Avatar(bitmap: Bitmap?, name: String, size: Dp, modifier: Modifier = Modifier) {
     val image: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
+    val shape = RoundedCornerShape(4.dp)
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-            .border(1.dp, AppTheme.colors.hairline, CircleShape),
+            .clip(shape)
+            .background(AppTheme.colors.raised)
+            .border(1.dp, AppTheme.colors.hairline, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
@@ -413,7 +514,7 @@ fun Avatar(bitmap: Bitmap?, name: String, size: Dp, modifier: Modifier = Modifie
         } else {
             Text(
                 name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
@@ -473,26 +574,29 @@ fun WidgetPreview(
 }
 
 /**
- * A soft gradient "wallpaper" behind widget previews, so see-through
- * backgrounds look like they will on a real home screen.
+ * Sharp machined preview stage with corner registration ticks behind widget previews.
  */
 @Composable
 fun WallpaperBackdrop(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 22.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 18.dp),
     content: @Composable () -> Unit,
 ) {
-    // Soft periwinkle wash built only from theme tokens: card melting into raised,
-    // with a faint primary glow so see-through widget backgrounds preview faithfully.
-    val brush = androidx.compose.ui.graphics.Brush.linearGradient(
-        listOf(AppTheme.colors.card, AppTheme.colors.raised),
-    )
+    val isDark = AppTheme.colors.isDark
+    val shape = RoundedCornerShape(4.dp)
+    val brush = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xFF141418), Color(0xFF0C0C0F)))
+    } else {
+        Brush.verticalGradient(listOf(AppTheme.colors.card, AppTheme.colors.raised))
+    }
+    val tickColor = if (isDark) Color(0xFF52525B) else Color(0xFF77756D)
     Box(
         modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
+            .clip(shape)
             .background(brush)
-            .border(1.dp, AppTheme.colors.hairline, MaterialTheme.shapes.extraLarge)
+            .border(1.dp, AppTheme.colors.hairline, shape)
+            .cornerTicks(tickColor)
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
     ) {
@@ -518,15 +622,15 @@ private fun ComponentsPreview() {
             Modifier.background(AppTheme.colors.canvas).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenHeader("Title", subtitle = "Subtitle explains this screen")
-            SectionCard(title = "Group") {
+            ScreenHeader("Modules", subtitle = "Subtitle explains this screen")
+            SectionCard(title = "Group", ticks = true) {
                 NavRow(title = "Row", subtitle = "Description", icon = AppIcons.Graph, onClick = {})
             }
-            PrimaryButton("Primary action", onClick = {})
+            PrimaryButton("Initialize widget", onClick = {})
             SecondaryButton("Secondary", onClick = {})
             SegmentedChoice(listOf("One", "Two", "Three"), "Two", { it }, {})
             ToggleRow("Toggle", checked = true, onCheckedChange = {})
-            Avatar(null, "mrduhlol", 52.dp)
+            Avatar(null, "mrduhlol", 44.dp)
         }
     }
 }

@@ -28,9 +28,9 @@ import androidx.core.view.WindowCompat
 data class ExtraColors(
     /** Screen background behind cards. */
     val canvas: Color,
-    /** Card surface. */
+    /** Card / machined surface. */
     val card: Color,
-    /** Slightly raised element inside a card (chips, tiles, segmented track). */
+    /** Slightly raised element inside a card (tracks, chips, tiles). */
     val raised: Color,
     val hairline: Color,
     val textPrimary: Color,
@@ -45,44 +45,45 @@ data class ExtraColors(
 )
 
 private val LightExtra = ExtraColors(
-    canvas = Color(0xFFF1F2ED),
+    canvas = Color(0xFFF4F3EE),
     card = Color(0xFFFFFFFF),
-    raised = Color(0xFFF0F2ED),
-    hairline = Color(0xFFD7DCD4),
-    textPrimary = Color(0xFF1C241F),
-    textSecondary = Color(0xFF566159),
-    textTertiary = Color(0xFF626D65),
+    raised = Color(0xFFEAE8E0),
+    hairline = Color(0xFFD2CFC5),
+    textPrimary = Color(0xFF111112),
+    textSecondary = Color(0xFF55544E),
+    textTertiary = Color(0xFF77756D),
     success = Color(0xFF1A7F37),
     warning = Color(0xFF9A6700),
     danger = Color(0xFFCF222E),
-    graph = listOf(Color(0xFFEFF2F5), Color(0xFF9BE9A8), Color(0xFF40C463), Color(0xFF30A14E), Color(0xFF216E39)),
+    graph = listOf(Color(0xFFE8E6DE), Color(0xFF9BE9A8), Color(0xFF40C463), Color(0xFF30A14E), Color(0xFF216E39)),
     isDark = false,
 )
 
+// V2 Machined Hardware dark palette
 private val DarkExtra = ExtraColors(
-    canvas = Color(0xFF0C0E10),
-    card = Color(0xFF171A1C),
-    raised = Color(0xFF222729),
-    hairline = Color(0xFF353C3B),
-    textPrimary = Color(0xFFF2F5F0),
-    textSecondary = Color(0xFFAAB5AE),
-    textTertiary = Color(0xFF9CA89F),
-    success = Color(0xFF3FB950),
+    canvas = Color(0xFF0A0A0C),
+    card = Color(0xFF121216),
+    raised = Color(0xFF1B1B20),
+    hairline = Color(0xFF242429),
+    textPrimary = Color(0xFFFAFAFA),
+    textSecondary = Color(0xFF8B8B94),
+    textTertiary = Color(0xFF5C5C66),
+    success = Color(0xFF39D353),
     warning = Color(0xFFD29922),
     danger = Color(0xFFF85149),
-    graph = listOf(Color(0xFF1D232C), Color(0xFF0E4429), Color(0xFF006D32), Color(0xFF26A641), Color(0xFF39D353)),
+    graph = listOf(Color(0xFF161B22), Color(0xFF0E4429), Color(0xFF006D32), Color(0xFF26A641), Color(0xFF39D353)),
     isDark = true,
 )
 
 private fun scheme(x: ExtraColors): ColorScheme {
     val base = if (x.isDark) darkColorScheme() else lightColorScheme()
-    val primary = if (x.isDark) Color(0xFFA4D9B2) else Color(0xFF28613B)
-    val onPrimary = if (x.isDark) Color(0xFF0C0E10) else Color.White
+    val primary = if (x.isDark) Color(0xFF39D353) else Color(0xFF1A7F37)
+    val onPrimary = if (x.isDark) Color(0xFF051208) else Color.White
     return base.copy(
         primary = primary,
         onPrimary = onPrimary,
-        primaryContainer = primary.copy(alpha = if (x.isDark) 0.20f else 0.16f),
-        onPrimaryContainer = x.textPrimary,
+        primaryContainer = primary.copy(alpha = if (x.isDark) 0.16f else 0.14f),
+        onPrimaryContainer = if (x.isDark) Color(0xFF7EE787) else x.textPrimary,
         secondary = primary,
         onSecondary = onPrimary,
         secondaryContainer = x.raised,
@@ -107,28 +108,30 @@ private fun scheme(x: ExtraColors): ColorScheme {
 }
 
 private val sans = FontFamily.SansSerif
+private val mono = FontFamily.Monospace
 
 private val AppTypography = Typography(
-    displaySmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.3).sp),
-    headlineSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp),
-    titleMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
+    displaySmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.9).sp),
+    headlineMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.7).sp),
+    headlineSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 25.sp, letterSpacing = (-0.4).sp),
+    titleLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 23.sp, letterSpacing = (-0.3).sp),
+    titleMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = (-0.1).sp),
+    titleSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+    bodyLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp),
     bodySmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
-    labelSmall = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp),
+    labelLarge = TextStyle(fontFamily = mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.5.sp),
+    labelMedium = TextStyle(fontFamily = mono, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 15.sp, letterSpacing = 0.4.sp),
+    labelSmall = TextStyle(fontFamily = mono, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 1.1.sp),
 )
 
+// Crisp machined hardware radii — zero bubbly 24dp/28dp corners
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(3.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(4.dp),
+    extraLarge = RoundedCornerShape(6.dp),
 )
 
 val LocalExtraColors = staticCompositionLocalOf { DarkExtra }

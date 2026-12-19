@@ -409,22 +409,17 @@ private fun UpdateCheckRow(currentVersion: String?) {
 
 // ------------------------------------------------------------------ groups
 
-/** One Peggy-style group: small section label over a white rounded card. */
+/** One V2 machined settings group: uppercase monospace label over a sharp 4dp frame. */
 @Composable
 private fun SettingsGroup(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        SectionLabel(title, Modifier.padding(start = 4.dp, bottom = 4.dp))
-        androidx.compose.material3.Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = AppTheme.colors.card,
-            border = androidx.compose.foundation.BorderStroke(1.dp, AppTheme.colors.hairline),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), content = content)
-        }
-    }
+    com.example.githubwidget.ui.components.SectionCard(
+        title = title,
+        contentPadding = 14.dp,
+        content = content,
+    )
 }
 
 // ------------------------------------------------------------------ help
@@ -493,7 +488,7 @@ private fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AppTheme.colors.card,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.medium,
         title = { Text(title, style = MaterialTheme.typography.headlineSmall, color = AppTheme.colors.textPrimary) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium, color = AppTheme.colors.textSecondary) },
         confirmButton = {
